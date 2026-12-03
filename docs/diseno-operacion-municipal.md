@@ -23,7 +23,7 @@ Inventario del código en la revisión `422c265` de main.
 | Petición | Qué existe | Qué falta entregar |
 |---|---|---|
 | Panel municipal | Mapa, lista paginada, acceso municipal y filtros de estado, categoría y prioridad. El mapa abre con las 50 activas más recientes (ADR-017). | Indicadores sobre el conjunto filtrado y vista conjunta para operadores y técnicos. |
-| Imágenes | Tabla Attachment vinculada a Incident y decisión S3/MinIO (ADR-003). | Selección, subida, validación y consulta privada del archivo. |
+| Imágenes | Tabla Attachment vinculada a Incident. El equipo ha elegido Cloudinary (ADR-019). | Selección, subida, validación y consulta privada del archivo. |
 | Unificación | Incident almacena creador, coordenadas y descripción. | Reportes individuales con vínculo trazable y revisión de posibles coincidencias. |
 | Contexto | UrbanAssetSyncService sincroniza activos en el backend. Ya se sugieren activos cercanos y se puede confirmar la asociación. | Extraer el catálogo a un servicio independiente e incorporar observaciones de AEMET. |
 | Auditoría | StatusChange conserva transiciones con actor, instante y motivo. El esquema define cinco roles. | Registrar también otras modificaciones, separar la base de auditoría y habilitar el panel y el rol AUDITOR. |
@@ -33,6 +33,10 @@ Fuentes de implementación: [API de incidencias](../backend/src/main/java/com/ex
 ## 3. Objetivos, no objetivos y alcance
 
 El cliente podrá comprobar el recorrido completo desde dos avisos con fotografía hasta un expediente con contexto, sus indicadores y la reconstrucción de quién lo cambió. Se incluyen móvil y web, migración de datos previos, controles por rol y operación de los dos servicios. Quedan fuera la clasificación automática, la predicción meteorológica y la correlación histórica de RF25.
+
+**Escenario para la validación.** Ana fotografía un semáforo averiado. Luis comunica el mismo fallo sin foto. Un operador comprueba la ubicación y vincula los dos reportes. El técnico ve un único expediente en el mapa y la última observación meteorológica válida. Ana puede seguir el estado y ver su fotografía. Luis puede seguir ese mismo estado. Si el operador separa los reportes al descubrir que eran dos semáforos, el auditor puede reconstruir el vínculo original, la rectificación y sus motivos.
+
+En este documento, *reporte* significa el aviso original de una persona, *incidencia* o *expediente* identifica el trabajo municipal que se contabiliza, y *evidencia* designa una imagen vinculada al reporte que la aportó.
 
 ## 4. Requisitos y drivers arquitectónicos
 
@@ -56,7 +60,7 @@ Expo consulta mediante JWT la API modular Java 17, que persiste en PostgreSQL 15
 | Elección propuesta | Alternativa | Criterio y coste |
 |---|---|---|
 | Ampliar el mapa existente | Crear una segunda aplicación municipal | Reutiliza filtros, sesión y componentes móviles. Exige distinguir total filtrado y marcadores visibles. |
-| S3 privado en nube, MinIO local | Cloudinary | S3 sigue ADR-003 y cubre almacenamiento. Cloudinary sería candidato si se requieren transformaciones gestionadas y se revisa el ADR. |
+| Cloudinary | S3 en nube y MinIO local | El equipo ha elegido entrega de imágenes gestionada. Se pierde la posibilidad de validar el proveedor completo en local y habrá que medir consumo y transferencia. |
 | Sugerencia y confirmación humana | Fusión automática por distancia | Dos averías contiguas pueden ser distintas. La confirmación reduce atribuciones erróneas y añade trabajo de revisión. |
 | Servicios independientes con entrega HTTP reintentable desde una tabla de eventos pendientes | Servicios con un intermediario de mensajería | Ambos aíslan las bases. La primera opción evita operar un componente adicional y requiere controlar retrasos y reintentos. |
 
@@ -64,20 +68,27 @@ Expo consulta mediante JWT la API modular Java 17, que persiste en PostgreSQL 15
 
 ### 7.1. Visión y diagramas C4
 
-El ciudadano sigue su reporte. Operación y personal técnico consultan el trabajo municipal. Auditoría y administración consultan la historia transversal. Vista de contenedores propuesta:
+**Nivel 1 · Contexto.** El [diagrama de contexto del proyecto](architecture.md#2-c4--nivel-1-diagrama-de-contexto) sitúa a los actores y proveedores. El auditor investiga qué cambió y quién lo hizo. El operador decide qué reportes corresponden al mismo expediente.
+
+**Nivel 2 · Contenedores propuestos.** El recuadro delimita los procesos y almacenes bajo responsabilidad de UrbanPulse. Cada flecha identifica al iniciador de la interacción.
 
 ```mermaid
 flowchart LR
-  UI[Cliente Expo] --> API[API municipal]
-  API --> DB[(BD operativa)]
-  API --> S3[Almacén privado de imágenes]
-  API --> CTX[Servicio de contexto]
-  CTX --> CDB[(BD de contexto)]
-  CTX --> MAL[Open Data Málaga]
-  CTX --> MET[AEMET OpenData]
-  API --> AUD[Servicio de auditoría]
-  AUD --> ADB[(BD de auditoría)]
+  P["Ciudadanía y personal municipal"] -->|Usa las vistas de su rol| UI
+  subgraph UP["UrbanPulse · diseño objetivo"]
+    UI["Cliente Expo · móvil y web"] -->|HTTPS · reportes, imágenes y paneles| API["API municipal · Spring Boot"]
+    API -->|SQL · expedientes y eventos pendientes| DB[(PostgreSQL operativo)]
+    API -->|HTTPS · contexto por lugar y fecha| CTX["Servicio de contexto · Spring Boot"]
+    CTX -->|SQL · catálogo y observaciones| CDB[(PostgreSQL de contexto)]
+    API -->|HTTPS · entrega de eventos y consultas del panel| AUD["Servicio de auditoría · Spring Boot"]
+    AUD -->|SQL · escritura y análisis de eventos| ADB[(PostgreSQL de auditoría)]
+  end
+  API -->|HTTPS firmado · guarda y recupera fotos| IMG["Cloudinary"]
+  CTX -->|HTTPS · descarga programada de activos| MAL["Open Data Málaga"]
+  CTX -->|HTTPS · obtiene observaciones de estaciones| MET["AEMET OpenData"]
 ```
+
+**Lectura del flujo.** Al cambiar el estado, la API confirma el expediente, su transición y el evento pendiente en la BD operativa. Después entrega el evento a auditoría. El panel del auditor puede ir por detrás del detalle operativo mientras queden eventos por entregar. Para una foto, el cliente habla solo con la API municipal y el proveedor recibe únicamente el archivo validado y un identificador opaco.
 
 ### 7.2. Interfaces y contratos
 
@@ -85,7 +96,7 @@ Rutas propuestas bajo /api. Se mantiene POST /incidents y su respuesta actual. A
 
 GET /incidents/summary aplica los mismos permisos y predicados que el mapa antes de paginar. Devuelve total, desglose por estado, categoría y territorio (incluido «sin determinar») y horas medias desde creación hasta primera resolución para expedientes resueltos alguna vez. Una media sin observaciones se muestra como «sin datos». La fecha filtra por creación. El panel muestra cuántos marcadores se ven sobre el total y permite abrir el detalle.
 
-POST /reports/{id}/images recibe una imagen multipart y una clave de idempotencia. Tras validación, guarda el objeto privado y devuelve el identificador de evidencia. GET /images/{id} verifica el permiso sobre el reporte y da acceso temporal. Errores previstos: 413 por tamaño, 415 por formato y 503 reintentable por almacenamiento indisponible. El aviso ya registrado sigue disponible.
+POST /reports/{id}/images recibe una imagen multipart y una clave de idempotencia. Tras validación, sube desde el servidor a Cloudinary con entrega de tipo authenticated y devuelve el identificador de evidencia. GET /images/{id} verifica el permiso sobre el reporte y transmite los bytes desde la API con caché privada desactivada. La API obtiene la imagen mediante una petición firmada al proveedor. Errores previstos: 413 por tamaño, 415 por formato y 503 reintentable por almacenamiento indisponible. El aviso ya registrado sigue disponible.
 
 La API pide al servicio de contexto activos por posición y observaciones por posición y fecha. El detalle muestra fuente, distancia, hora y frescura. El servicio de auditoría recibe eventos internos versionados con identificador único, expediente, secuencia, acción, actor, fecha UTC, origen y diferencias de campos permitidos. GET /audit/events pagina la cronología y GET /audit/summary agrega por periodo, acción y rol, con filtros de expediente y actor. El panel permite pasar de un recuento al detalle que lo explica.
 
@@ -93,7 +104,7 @@ La API pide al servicio de contexto activos por posición y observaciones por po
 
 La BD operativa conserva Incident como expediente y añade Report con ID, autor, texto, posición, fecha y expediente vigente. La asociación registra origen, destino, operador, motivo e instante. Al agrupar el último reporte de un expediente, este conserva su ID e historial como referencia al expediente principal y sale del cómputo operativo. Impedir ciclos y bloquear expedientes en orden de ID. Una rectificación añade un movimiento compensatorio. El ciudadano consulta únicamente sus reportes, sus fotos y el estado común. La ficha de otro informante queda protegida.
 
-Attachment añade reporte propietario, clave de objeto, tipo verificado, tamaño y estado de carga. Contexto conserva activos por fuente e ID externo y observaciones por estación, variable e instante. Las incidencias guardan una referencia estable y una instantánea del contexto utilizado. Proponemos mantener el catálogo municipal existente y destacar hidrantes para averías de agua y semáforos acústicos para movilidad. Para AEMET proponemos temperatura y precipitación observadas en la estación disponible más próxima, anteriores al aviso, mostrando unidad, intervalo de medida, estación e instante. Si faltan valores o exceden la antigüedad acordada se indica «sin observación válida».
+Attachment añade reporte propietario, asset_id y public_id de Cloudinary, versión, tipo verificado, tamaño y estado de carga. Contexto conserva activos por fuente e ID externo y observaciones por estación, variable e instante. Las incidencias guardan una referencia estable y una instantánea del contexto utilizado. Proponemos mantener el catálogo municipal existente y destacar hidrantes para averías de agua y semáforos acústicos para movilidad. Para AEMET proponemos temperatura y precipitación observadas en la estación disponible más próxima, anteriores al aviso, mostrando unidad, intervalo de medida, estación e instante. Si faltan valores o exceden la antigüedad acordada se indica «sin observación válida».
 
 Auditoría guarda eventos de creación, transición, edición, prioridad, asociación de activo o reporte, adjuntos, comentarios y acciones administrativas, con origen humano o de sistema. StatusChange continúa siendo el historial operativo inmutable. La auditoría importada identifica su procedencia y solo atribuye hechos que puedan acreditarse.
 
@@ -111,13 +122,15 @@ Crear AUDITOR por administración y revisar todas las reglas que hoy conceden ac
 
 Dos procesos desplegables y dos BD PostgreSQL independientes además de la operativa. Separar usuarios, copias, restauración y migraciones. Usar imágenes versionadas, configuración y secretos por entorno, logs a stdout con ID de correlación y comprobaciones de disponibilidad. Medir frescura por fuente, fallos de subida y demora de auditoría. Los costes que debe aprobar el cliente son almacenamiento y transferencia de fotos, ejecución de los servicios y bases, copias y retención del historial.
 
+Para estimar el coste de Cloudinary, medir imágenes por reporte, bytes por imagen y descargas por imagen con una muestra municipal. Contrastar la proyección mensual con el plan contratado antes de habilitar fotos. Explotación debe revisar también el retraso del evento pendiente más antiguo y el tiempo desde la última ingesta correcta de cada fuente. Los umbrales de aviso se acordarán con datos de la prueba piloto.
+
 ## 8. Decisiones y trade-offs
 
 | Propuesta | Beneficio y compromiso | Tratamiento tras revisión |
 |---|---|---|
 | Extraer contexto y auditoría | Aislamiento exigido a cambio de consistencia eventual y nuevos despliegues | ADR que revise el alcance de ADR-001 y la propuesta ADR-015. Mantener ADR-004 y ADR-008. |
 | Reportes vinculados y permisos explícitos | Trazabilidad y privacidad con migración de identidad y consultas | Registrar modelo y revisar ADR-014 para el rol auditor. |
-| S3 y mapa compartido | Aprovecha decisiones existentes | Aplicar ADR-003 y ADR-017. |
+| Cloudinary y mapa compartido | La integración de fotos añade una dependencia externa. El mapa reutiliza los filtros actuales. | [ADR-019](adr/019-cloudinary-evidencias.md) sustituye ADR-003. ADR-017 sigue vigente. |
 
 El equipo deberá resolver los ADR propuestos que condicionen la entrega (011, 012, 015 y, para observabilidad, 018) antes de implementar las decisiones correspondientes.
 
@@ -134,7 +147,7 @@ El equipo deberá resolver los ADR propuestos que condicionen la entrega (011, 0
 | Requisito | Escenario reproducible | Criterio y evidencia |
 |---|---|---|
 | RF07/08/15 | Sembrar 60 expedientes activos de una categoría y otros de otra. Filtrar en móvil y web. | 60 coincidencias y 50 marcadores con el límite inicial. Contrastar agregados y media con SQL. |
-| RF05 | Subir imagen válida, archivo adulterado y archivo sobre el límite. Intentar leer desde otra cuenta. | Solo la válida queda disponible para el titular y personal autorizado. Prueba local con MinIO y en nube con permisos y caducidad reales. |
+| RF05 | Subir imagen válida, archivo adulterado y archivo sobre el límite. Intentar leer desde otra cuenta. | Solo la válida queda disponible para el titular y personal autorizado. Simular el proveedor en CI. En el entorno de pruebas de Cloudinary, intentar leer el original y una variante sin autorización y verificar que ambos quedan protegidos. |
 | RF16 | Dos ciudadanos reportan un activo. Dos operadores intentan reagrupar a la vez. Rectificar después. | Dos reportes, un expediente activo tras agrupar, un conflicto para destinos incompatibles y trazabilidad tras rectificar. |
 | RF22–24/26 | Simular datos repetidos, ausentes y fuente caída. Reiniciar y restaurar el proveedor. | Alta correcta, última lectura válida identificable, recuperación sin duplicados. Confirmar cobertura, unidades y cuotas con AEMET real. |
 | RF02/12/18 | Cambiar estado y prioridad con auditoría caída. Restaurar y repetir una entrega. Probar todos los roles. | Un evento por cambio confirmado, secuencia completa, actor correcto y acceso al panel solo de auditor y administrador. |
@@ -150,6 +163,10 @@ El equipo deberá resolver los ADR propuestos que condicionen la entrega (011, 0
 | ¿Qué formatos, tamaños, plazos de conservación, presupuesto y demora de auditoría se admiten? | Coste, privacidad, cuota y objetivos de servicio. Dimensionar después de medir una muestra. | Cliente y responsables de explotación y privacidad |
 
 ## 12. Revisión y resultado
+
+**Cuestión resuelta.** El equipo confirmó Cloudinary para las fotografías el 3 de diciembre de 2026. La visibilidad se comprobará con una cuenta de prueba siguiendo la [documentación de control de acceso de Cloudinary](https://cloudinary.com/documentation/control_access_to_media).
+
+**Material de revisión.** Se ha conservado la plantilla del cliente y se han aplicado las guías docentes *Documentos de Diseño de Software* y *Del diseño de APIs REST a la arquitectura de sistemas cloud*, junto con el criterio de profundizar en las decisiones más costosas de revertir de [How to Write an Effective Software Design Document](https://refactoringenglish.com/excerpts/write-an-effective-design-doc/).
 
 Pendiente de revisión del cliente y del equipo técnico. Registrar aquí fecha, revisores, objeciones, resolución por cuestión y enlaces a los ADR resultantes. La implementación y sus resultados corresponden a una entrega posterior.
 

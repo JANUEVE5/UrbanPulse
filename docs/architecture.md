@@ -15,8 +15,7 @@ UrbanPulse es una **aplicación cliente-servidor**:
 - Un **monolito modular en Spring Boot** expone una API REST y contiene toda la lógica de negocio
   ([ADR-001](adr/001-monolito-modular-spring-boot.md)).
 - **PostgreSQL** es el almacén principal y transaccional ([ADR-002](adr/002-postgresql-persistencia-principal.md)).
-- Las evidencias (fotos y ficheros) se guardan en **Object Storage** y en la base de datos solo quedan sus
-  metadatos ([ADR-003](adr/003-object-storage-evidencias.md)).
+- La integración prevista con **Cloudinary** guardará las fotografías fuera de la BD operativa. PostgreSQL conservará sus referencias y metadatos ([ADR-019](adr/019-cloudinary-evidencias.md)).
 - Las **fuentes externas de la ciudad** enriquecen la incidencia, pero nunca bloquean su creación
   ([ADR-004](adr/004-degradacion-controlada-api-externa.md)).
 - Una **app Expo / React Native** (móvil y web) es el cliente de la ciudadanía y del personal municipal
@@ -47,6 +46,8 @@ flowchart TB
     ctx["🌐 Fuentes de contexto<br/><small>Meteorología, tráfico, eventos</small>"]
     notif["✉️ Servicio de notificaciones<br/><small>Push / email</small>"]
 
+    auditor["Auditor municipal (previsto)"] -- "analiza cambios y responsables" --> urbanpulse
+    urbanpulse -- "custodia fotografías (previsto)" --> media["Cloudinary"]
     ciudadano --> urbanpulse
     operador --> urbanpulse
     tecnico --> urbanpulse
@@ -71,6 +72,8 @@ flowchart TB
 
 ## 3. C4 — Nivel 2: Diagrama de contenedores
 
+La vista siguiente muestra la base actual y las integraciones marcadas como planificadas. La extracción de contexto y auditoría se presenta por separado en la [vista de contenedores propuesta en DD-001](diseno-operacion-municipal.md#71-visión-y-diagramas-c4).
+
 ```mermaid
 flowchart TB
     user["👤 Usuarios<br/>(ciudadanía y personal municipal)"]
@@ -79,8 +82,8 @@ flowchart TB
         app["📱 App cliente<br/><small>Expo · React Native · TypeScript<br/>Android / iOS / Web</small>"]
         api["⚙️ API REST<br/><small>Java 17 · Spring Boot<br/>Monolito modular · :8080</small>"]
         db[("🗄️ Base de datos<br/><small>PostgreSQL 15</small>")]
-        obj[("🪣 Object Storage<br/><small>S3 / MinIO · evidencias</small>")]
     end
+    obj["Cloudinary · servicio externo de imágenes"]
 
     ext["🌐 Fuentes externas<br/>de la ciudad"]
 
@@ -106,7 +109,7 @@ flowchart TB
 | App cliente | Expo SDK 58, React Native 0.88, Expo Router, react-native-maps, expo-location | Vista principal de mapa con las incidencias (tarjeta al pulsar un marcador y detalle al pulsar la tarjeta), vista de lista, registro y detalle, inicio de sesión y creación de cuenta, con barra lateral de navegación (fija en escritorio, desplegable en móvil) que muestra el usuario y las secciones según su rol. | 🚧 |
 | API REST | Spring Boot 4, Spring MVC, Spring Data JPA, Maven | Punto de entrada único, reglas de negocio y ciclo de vida. | 🚧 |
 | Base de datos | PostgreSQL 15 | Persistencia del dominio y del historial de cambios de estado. | ✅ |
-| Object Storage | S3 / MinIO | Almacenar evidencias binarias fuera de la base de datos relacional. | 📋 |
+| Servicio externo de imágenes | Cloudinary | Almacenar evidencias binarias fuera de la base de datos relacional. | 📋 |
 | Observabilidad y carga | k6, Prometheus, Grafana (`perf/`) | Solo para pruebas: generar carga, recoger las métricas de k6 y las de Micrometer de la API y mostrarlas en un panel ([ADR-018](adr/018-observabilidad-y-pruebas-de-carga.md)). | 🚧 |
 
 ---
@@ -330,7 +333,7 @@ en el [ADR-008](adr/008-ciclo-vida-maquina-estados.md). Rechazar o reabrir requi
 |---|---|---|
 | Disponibilidad del reporte | Una fuente externa cae y el ciudadano sigue pudiendo registrar la incidencia. | Degradación controlada y enriquecimiento asíncrono ([ADR-004](adr/004-degradacion-controlada-api-externa.md)). |
 | Trazabilidad / auditoría | Toda transición queda registrada con actor, instante y motivo. | `StatusChange` de solo inserción, en BD ACID ([ADR-002](adr/002-postgresql-persistencia-principal.md)). |
-| Rendimiento | Las evidencias no penalizan las consultas ni las copias de seguridad. | Object Storage para binarios ([ADR-003](adr/003-object-storage-evidencias.md)). |
+| Rendimiento | Las evidencias no penalizan las consultas ni las copias de seguridad. | Imágenes en Cloudinary ([ADR-019](adr/019-cloudinary-evidencias.md)). |
 | Mantenibilidad | El equipo puede evolucionar el sistema sin romper otras partes. | Monolito modular con fronteras claras ([ADR-001](adr/001-monolito-modular-spring-boot.md)). |
 | Rendimiento y escalabilidad | La consulta de incidencias responde en menos de 500 ms (p95) con menos del 1 % de errores bajo la carga esperada, y se conoce la capacidad máxima de la API. | Pruebas de carga con k6 y métricas de Micrometer en Prometheus/Grafana ([ADR-018](adr/018-observabilidad-y-pruebas-de-carga.md), `perf/`). |
 | Portabilidad | El mismo artefacto funciona en local, CI y nube. | Configuración por variables de entorno ([ADR-007](adr/007-configuracion-por-entorno-twelve-factor.md)) e imagen de contenedor ([ADR-012](adr/012-despliegue-contenedores.md)). |
@@ -345,7 +348,7 @@ El registro completo está en [`docs/adr/`](adr/README.md).
 |---|---|---|
 | [001](adr/001-monolito-modular-spring-boot.md) | Monolito modular con Spring Boot | Accepted |
 | [002](adr/002-postgresql-persistencia-principal.md) | PostgreSQL como persistencia principal | Accepted |
-| [003](adr/003-object-storage-evidencias.md) | Evidencias en Object Storage | Accepted |
+| [003](adr/003-object-storage-evidencias.md) | Evidencias en Object Storage | Superseded by ADR-019 |
 | [004](adr/004-degradacion-controlada-api-externa.md) | Degradación controlada ante fuentes externas | Accepted |
 | [005](adr/005-cliente-multiplataforma-expo.md) | Cliente multiplataforma con Expo y React Native | Accepted |
 | [006](adr/006-esquema-bd-explicito-sql.md) | Esquema de base de datos explícito en SQL | Accepted |
@@ -361,3 +364,4 @@ El registro completo está en [`docs/adr/`](adr/README.md).
 | [016](adr/016-paginacion-listado-incidencias.md) | Paginar el listado de incidencias sin limitar el mapa | Accepted |
 | [017](adr/017-filtrado-incidencias-por-estado-mapa.md) | Filtrado multicriterio de incidencias en la API y límite por defecto en el mapa | Accepted |
 | [018](adr/018-observabilidad-y-pruebas-de-carga.md) | Observabilidad con Micrometer y Prometheus y pruebas de carga con k6 | Proposed |
+| [019](adr/019-cloudinary-evidencias.md) | Imágenes de incidencias en Cloudinary | Accepted |
