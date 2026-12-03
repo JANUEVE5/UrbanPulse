@@ -164,9 +164,7 @@ El equipo deberá resolver los ADR propuestos que condicionen la entrega (011, 0
 
 ## 12. Revisión y resultado
 
-**Cuestión resuelta.** El equipo confirmó Cloudinary para las fotografías el 3 de diciembre de 2026. La visibilidad se comprobará con una cuenta de prueba siguiendo la [documentación de control de acceso de Cloudinary](https://cloudinary.com/documentation/control_access_to_media).
-
-**Material de revisión.** Se ha conservado la plantilla del cliente y se han aplicado las guías docentes *Documentos de Diseño de Software* y *Del diseño de APIs REST a la arquitectura de sistemas cloud*, junto con el criterio de profundizar en las decisiones más costosas de revertir de [How to Write an Effective Software Design Document](https://refactoringenglish.com/excerpts/write-an-effective-design-doc/).
+**Cuestión resuelta.** El equipo confirmó el cambio de Amazon S3 a Cloudinary para las fotografías. La visibilidad se comprobará con una cuenta de prueba siguiendo la [documentación de control de acceso de Cloudinary](https://cloudinary.com/documentation/control_access_to_media).
 
 Pendiente de revisión del cliente y del equipo técnico. Registrar aquí fecha, revisores, objeciones, resolución por cuestión y enlaces a los ADR resultantes. La implementación y sus resultados corresponden a una entrega posterior.
 
