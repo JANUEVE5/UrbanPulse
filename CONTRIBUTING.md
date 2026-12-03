@@ -143,7 +143,7 @@ Todo lo que se añada debe respetar los principios de [The Twelve-Factor App](ht
 | III. Config | La configuración que cambia entre entornos va en variables de entorno (`.env.example`), nunca en el código. |
 | IV. Backing services | PostgreSQL, almacenamiento de objetos y APIs externas se configuran por URL o credenciales intercambiables. |
 | V. Build, release, run | La CI construye el artefacto y el despliegue lo combina con la configuración. Nunca se compila a mano en producción. |
-| VI. Processes | El backend no guarda estado en memoria: los datos van a PostgreSQL y los ficheros a Object Storage. |
+| VI. Processes | El backend no guarda estado en memoria: los datos van a PostgreSQL y el diseño prevé guardar las imágenes en Cloudinary. |
 | VII. Port binding | La API expone su propio puerto, configurable con `SERVER_PORT`. |
 | VIII. Concurrency | Se escala añadiendo instancias del mismo proceso. |
 | IX. Disposability | Arranque rápido y apagado limpio (graceful shutdown). |

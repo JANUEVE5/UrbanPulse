@@ -58,7 +58,7 @@ Utilizar Redis mediante Cache-Aside.
 |---|---|---|---|
 | [001](001-monolito-modular-spring-boot.md) | Adopción de arquitectura monolítica inicial con Spring Boot | Accepted | Pautas de diseño |
 | [002](002-postgresql-persistencia-principal.md) | Uso de PostgreSQL como motor de persistencia principal | Accepted | RF12, RF18 |
-| [003](003-object-storage-evidencias.md) | Almacenamiento de evidencias en Object Storage (S3/MinIO) | Accepted | RF05 |
+| [003](003-object-storage-evidencias.md) | Almacenamiento de evidencias en Object Storage (S3/MinIO) | Superseded by ADR-019 | RF05 |
 | [004](004-degradacion-controlada-api-externa.md) | Estrategia de degradación controlada ante la API del Ayuntamiento | Accepted | RF23, RF26 |
 | [005](005-cliente-multiplataforma-expo.md) | Cliente multiplataforma con Expo y React Native | Accepted | RF03, RF04, RF08 |
 | [006](006-esquema-bd-explicito-sql.md) | Esquema de base de datos explícito en SQL, sin DDL automático | Accepted | RF12, RF18 |
@@ -74,5 +74,6 @@ Utilizar Redis mediante Cache-Aside.
 | [016](016-paginacion-listado-incidencias.md) | Paginar el listado de incidencias sin limitar el mapa | Accepted | RF06, RF07 |
 | [017](017-filtrado-incidencias-por-estado-mapa.md) | Filtrado multicriterio de incidencias en la API y límite por defecto en el mapa | Accepted | RF07, RF08 |
 | [018](018-observabilidad-y-pruebas-de-carga.md) | Observabilidad con Micrometer y Prometheus y pruebas de carga con k6 | Proposed | Atributos de calidad (rendimiento, escalabilidad) |
+| [019](019-cloudinary-evidencias.md) | Imágenes de incidencias en Cloudinary | Accepted | RF05 |
 
 Los ADR en estado `Proposed` están pendientes de que el equipo los revise y los acepte o rechace.

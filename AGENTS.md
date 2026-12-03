@@ -83,3 +83,9 @@ En `.agents/skills/` hay procedimientos reutilizables (Claude Code los ve a trav
   ciérralo desde el PR con `Closes #<n>`.
 - Si un requisito depende de un ADR en estado `Proposed`, pregunta antes de implementarlo.
 - Si un requisito es ambiguo, pregunta antes de implementar.
+
+## Aplicación de las guías docentes
+
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para el flujo de revisión, [SECURITY.md](SECURITY.md) para comunicar vulnerabilidades y [CHANGELOG.md](CHANGELOG.md) para los cambios de versión. Vincula trabajo, criterios de aceptación y PR mediante issues. Agrupa las entregas con hitos y documenta las versiones publicadas mediante etiquetas y notas de release.
+
+Al diseñar un servicio, aplica también los factores operativos de la guía Twelve-Factor. Mantén su código versionado con múltiples despliegues y trata la base de datos y el almacenamiento como servicios configurables. Separa construcción, release y ejecución, expón el proceso por un puerto configurable y escala mediante procesos independientes. Prevé arranque rápido y apagado ordenado con recuperación de trabajos pendientes. Ejecuta las tareas administrativas puntuales con la misma versión y configuración del servicio. El procedimiento de despliegue distingue las prácticas disponibles de las previstas en [docs/deployment.md](docs/deployment.md).
